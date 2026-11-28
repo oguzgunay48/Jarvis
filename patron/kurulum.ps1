@@ -1,0 +1,95 @@
+# Patron'un Jarvis (OpenJarvis fork'u) kurulumu — PowerShell'de tek komut:
+#   irm https://raw.githubusercontent.com/oguzgunay48/Jarvis/main/patron/kurulum.ps1 | iex
+# Yaptıkları:
+#   1) Kurulum ve ayar klasörünü ASCII bir yola koyar: C:\OpenJarvis
+#      (kullanıcı adındaki Türkçe harf, C:\Users\oğuz, yerel kütüphaneleri bozabiliyor)
+#   2) Gerekirse Visual Studio C++ derleme araçlarını kurar (OpenJarvis'in zorunlu Rust eklentisi için)
+#   3) OpenJarvis'in kendi Windows kurulumunu SENİN fork'undan çalıştırır (uv, Python ortamı, Ollama, başlangıç modeli)
+#   4) RF ekibini (Müdür + 7 kişi) ajan şablonu olarak ekler, RF hesap araçlarını kopyalar
+#   5) İstersen daha güçlü yerel model indirir, masaüstüne "Jarvis" kısayolu koyar
+& {   # ayrı kapsam: oturumundaki ayarları kirletmesin; 'return' sadece kurulumu durdurur
+$ErrorActionPreference = 'Stop'
+$Kok  = 'C:\OpenJarvis'
+$Repo = 'https://github.com/oguzgunay48/Jarvis.git'
+$Ham  = 'https://raw.githubusercontent.com/oguzgunay48/Jarvis/main'
+function Bilgi($m) { Write-Host "[Müdür] $m" -ForegroundColor Cyan }
+function Uyari($m) { Write-Host "[Müdür] $m" -ForegroundColor Yellow }
+function Yolu-Yenile {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+function Evet($soru) { return ((Read-Host "$soru (E/H)") -match '^[eEyY]') }
+
+Bilgi "Jarvis kurulumu başlıyor. Klasör: $Kok"
+
+# 1) ASCII yol: kurulum + ayar klasörü (kalıcı kullanıcı değişkeni)
+[Environment]::SetEnvironmentVariable('OPENJARVIS_HOME', $Kok, 'User')
+$env:OPENJARVIS_HOME = $Kok
+$env:OPENJARVIS_REPO_URL = $Repo
+New-Item -ItemType Directory -Force -Path $Kok | Out-Null
+
+# 2) MSVC derleme araçları
+function Test-Msvc {
+    $vsw = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (-not (Test-Path $vsw)) { return $false }
+    $yol = & $vsw -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null
+    return [bool]$yol
+}
+if (-not (Test-Msvc)) {
+    Uyari "OpenJarvis'in derlenmesi için Visual Studio C++ derleme araçları gerekiyor (birkaç GB, bir izin penceresi çıkar)."
+    if (-not (Evet "Şimdi kurulsun mu?")) { Uyari "Derleme araçları olmadan kurulum tamamlanamaz. Hazır olunca komutu tekrar çalıştır."; return }
+    winget install --id Microsoft.VisualStudio.2022.BuildTools -e --accept-package-agreements --accept-source-agreements `
+        --override "--wait --quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+    if (-not (Test-Msvc)) { Uyari "Derleme araçları görünmüyor. Bilgisayarı yeniden başlatıp komutu tekrar çalıştır."; return }
+}
+Bilgi "Derleme araçları hazır."
+
+# 3) OpenJarvis'in kendi Windows kurulumu (senin fork'undan)
+$betik = Join-Path $Kok 'openjarvis-install.ps1'
+Invoke-WebRequest "$Ham/deploy/windows/install.ps1" -OutFile $betik -UseBasicParsing
+Bilgi "OpenJarvis kuruluyor (uv, Python ortamı, Ollama, başlangıç modeli; birkaç dakika)..."
+& powershell -NoProfile -ExecutionPolicy Bypass -File $betik -SkipService
+if ($LASTEXITCODE -ne 0) { Uyari "OpenJarvis kurulumu hata verdi; yukarıdaki mesajın ekran görüntüsünü Müdür'e gönder."; return }
+Yolu-Yenile
+$Src = Join-Path $Kok 'src'
+
+# 4) RF ekibi + RF hesap araçları
+New-Item -ItemType Directory -Force -Path (Join-Path $Kok 'templates'), (Join-Path $Kok 'araclar') | Out-Null
+Copy-Item (Join-Path $Src 'patron\ekip\*.toml') (Join-Path $Kok 'templates') -Force
+Copy-Item (Join-Path $Src 'patron\araclar\*.py') (Join-Path $Kok 'araclar') -Force
+$isaret = Join-Path $Kok '.boss_ekip'
+if (-not (Test-Path $isaret)) {
+    Push-Location $Src
+    $ekip = [ordered]@{ mudur='Müdür'; haki='Haki Abi'; doruk='Doruk Abi'; alper='Alper Hoca';
+                        yusuf='Yusuf Abi'; seyit='Seyit Abi'; burak='Burak'; mehmet='Mehmet' }
+    foreach ($k in $ekip.Keys) {
+        & uv run jarvis agents create --name $ekip[$k] --template "boss_$k"
+    }
+    Pop-Location
+    Set-Content -Path $isaret -Value 'ok'
+    Bilgi "RF ekibi eklendi (Müdür + 7 kişi)."
+} else {
+    Bilgi "RF ekibi zaten ekli; şablonlar güncellendi."
+}
+
+# 5) Daha güçlü yerel model (isteğe bağlı) ve kısayol
+Uyari "Başlangıç modeli küçük (qwen3.5:2b); Türkçe ve RF'te zayıf kalabilir."
+if (Evet "Daha güçlü qwen3.5:9b modeli indirilsin mi? (~6 GB, bilgisayar hızına göre yavaş olabilir)") {
+    & ollama pull 'qwen3.5:9b'
+    if ($LASTEXITCODE -eq 0) {
+        Push-Location $Src
+        & uv run jarvis config set intelligence.default_model 'qwen3.5:9b'
+        Pop-Location
+    }
+}
+$masaustu = [Environment]::GetFolderPath('Desktop')
+$k = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $masaustu 'Jarvis.lnk'))
+$k.TargetPath = 'powershell.exe'
+$k.Arguments = "-NoExit -Command `"`$env:OPENJARVIS_HOME='$Kok'; Set-Location '$Src'; uv run jarvis`""
+$k.WorkingDirectory = $Src
+$k.Description = 'Jarvis (OpenJarvis) - Patron'
+$k.Save()
+
+Bilgi "Kurulum tamam. Masaüstündeki 'Jarvis' simgesiyle başlat."
+Bilgi "Ekip listesi: uv run jarvis agents list   ·   Durum: uv run jarvis doctor"
+}
