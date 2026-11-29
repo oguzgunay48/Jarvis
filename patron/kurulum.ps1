@@ -27,6 +27,9 @@ Bilgi "Jarvis kurulumu başlıyor. Klasör: $Kok"
 $env:OPENJARVIS_HOME = $Kok
 $env:OPENJARVIS_REPO_URL = $Repo
 New-Item -ItemType Directory -Force -Path $Kok | Out-Null
+# TEMP kısa yol (C:\Users\OUZ~1\...) olunca projenin betiğinde Remove-Item hata veriyor: ASCII geçici klasör kullan
+$env:TEMP = Join-Path $Kok 'tmp'; $env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 
 # 2) MSVC derleme araçları
 function Test-Msvc {
