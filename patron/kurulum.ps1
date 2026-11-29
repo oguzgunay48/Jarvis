@@ -27,6 +27,9 @@ Bilgi "Jarvis kurulumu başlıyor. Klasör: $Kok"
 $env:OPENJARVIS_HOME = $Kok
 $env:OPENJARVIS_REPO_URL = $Repo
 New-Item -ItemType Directory -Force -Path $Kok | Out-Null
+# TEMP kısa yol (C:\Users\OUZ~1\...) olunca projenin betiğinde Remove-Item hata veriyor: ASCII geçici klasör kullan
+$env:TEMP = Join-Path $Kok 'tmp'; $env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 
 # 2) MSVC derleme araçları
 function Test-Msvc {
@@ -43,6 +46,24 @@ if (-not (Test-Msvc)) {
     if (-not (Test-Msvc)) { Uyari "Derleme araçları görünmüyor. Bilgisayarı yeniden başlatıp komutu tekrar çalıştır."; return }
 }
 Bilgi "Derleme araçları hazır."
+
+# 2b) Ollama'yı ÖNCEDEN kur: projenin betiği OllamaSetup'ı "Start-Process -Wait" ile çalıştırıyor; kurulum
+#     Ollama uygulamasını açınca PowerShell o uygulama kapanana kadar bekliyor (takılma). Biz beklemeden kurup
+#     ollama.exe'nin oluşmasını izliyoruz; projenin betiği Ollama'yı hazır bulup atlıyor.
+Yolu-Yenile
+$ollamaYol = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
+if (-not (Get-Command ollama -ErrorAction SilentlyContinue) -and -not (Test-Path $ollamaYol)) {
+    Bilgi "Ollama indiriliyor (~150 MB)..."
+    $kur = Join-Path $Kok 'OllamaSetup.exe'
+    Invoke-WebRequest 'https://ollama.com/download/OllamaSetup.exe' -OutFile $kur -UseBasicParsing
+    Start-Process -FilePath $kur -ArgumentList '/S'          # -Wait YOK (bilerek)
+    $son = (Get-Date).AddMinutes(5)
+    while (-not (Test-Path $ollamaYol) -and (Get-Date) -lt $son) { Start-Sleep -Seconds 3 }
+    Start-Sleep -Seconds 5
+    if (-not (Test-Path $ollamaYol)) { Uyari "Ollama kurulamadı; ollama.com'dan elle kurup komutu tekrar çalıştır."; return }
+    Bilgi "Ollama kuruldu. Açılan Ollama penceresini kapatabilirsin."
+}
+$env:Path = (Split-Path $ollamaYol) + ';' + $env:Path
 
 # 3) OpenJarvis'in kendi Windows kurulumu (senin fork'undan)
 $betik = Join-Path $Kok 'openjarvis-install.ps1'
