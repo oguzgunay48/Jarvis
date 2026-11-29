@@ -8,6 +8,7 @@ Bu klasör OpenJarvis'e değil, Patron'a (Oğuz, RF tasarım mühendisi) özeldi
 | `kurulum.ps1` | Windows'a tek komutla kurulum (aşağıda) |
 | `ekip/boss_*.toml` | RF ekibi: Müdür + 7 kişi, OpenJarvis ajan şablonu olarak (Boss reposundaki `ekip/` dosyalarından) |
 | `araclar/rfcalc.py`, `araclar/s2p.py` | RF hesap ve .s2p analiz scriptleri (Boss reposundaki skill'lerden) |
+| `kisayollar.ps1` | Masaüstüne "Jarvis" ve "Jarvis Arayuz" kısayolları |
 | `INCELEME.md` | Jarvis'in artıları/eksileri, MYAi ile karşılaştırma, öneri |
 
 ## Kurulum (PowerShell, tek komut)

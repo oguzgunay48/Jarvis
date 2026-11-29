@@ -103,14 +103,21 @@ if (Evet "Daha güçlü qwen3.5:9b modeli indirilsin mi? (~6 GB, bilgisayar hız
         Pop-Location
     }
 }
-$masaustu = [Environment]::GetFolderPath('Desktop')
-$k = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $masaustu 'Jarvis.lnk'))
-$k.TargetPath = 'powershell.exe'
-$k.Arguments = "-NoExit -Command `"`$env:OPENJARVIS_HOME='$Kok'; Set-Location '$Src'; uv run jarvis`""
-$k.WorkingDirectory = $Src
-$k.Description = 'Jarvis (OpenJarvis) - Patron'
-$k.Save()
+# Masaüstü kısayolları (Jarvis + Jarvis Arayuz)
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Src 'patron\kisayollar.ps1')
+# Arayüz (jarvis gui) için Node.js 22+ gerekir
+Yolu-Yenile
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    if (Evet "Mavi arayüz için Node.js kurulsun mu?") {
+        winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
+        Yolu-Yenile
+    }
+}
+if ((Get-Command npm.cmd -ErrorAction SilentlyContinue) -and -not (Test-Path (Join-Path $Src 'frontend\node_modules'))) {
+    Bilgi "Arayüz dosyaları hazırlanıyor (npm install)..."
+    Push-Location (Join-Path $Src 'frontend'); & npm.cmd install; Pop-Location
+}
 
-Bilgi "Kurulum tamam. Masaüstündeki 'Jarvis' simgesiyle başlat."
+Bilgi "Kurulum tamam. Masaüstündeki 'Jarvis Arayuz' (mavi ekran) ya da 'Jarvis' (sohbet) simgesiyle başlat."
 Bilgi "Ekip listesi: uv run jarvis agents list   ·   Durum: uv run jarvis doctor"
 }
